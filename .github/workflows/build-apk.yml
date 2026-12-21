@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate project
+        run: |
+          CFG=$(find . -name capacitor.config.json -not -path '*/node_modules/*' | head -1)
+          echo "DIR=$(dirname "$CFG")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Write server settings (optional secrets)
+        working-directory: ${{ env.DIR }}
+        env:
+          API: ${{ secrets.EATFIT_API }}
+          TOKEN: ${{ secrets.EATFIT_TOKEN }}
+        run: |
+          if [ -n "$API" ]; then
+            printf 'window.EATFIT_API="%s";\nwindow.EATFIT_TOKEN="%s";\n' "$API" "$TOKEN" > www/config.js
+          fi
+
+      - name: Build APK
+        working-directory: ${{ env.DIR }}
+        run: bash build-apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EatFit-apk
+          path: ${{ env.DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
