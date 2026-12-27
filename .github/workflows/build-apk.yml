@@ -28,15 +28,12 @@ jobs:
       - name: Accept Android licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Write server settings (optional secrets)
+      - name: Write app settings
         working-directory: ${{ env.DIR }}
         env:
-          API: ${{ secrets.EATFIT_API }}
-          TOKEN: ${{ secrets.EATFIT_TOKEN }}
+          GKEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ -n "$API" ]; then
-            printf 'window.EATFIT_API="%s";\nwindow.EATFIT_TOKEN="%s";\n' "$API" "$TOKEN" > www/config.js
-          fi
+          printf 'window.EATFIT_GEMINI_KEY="%s";\nwindow.EATFIT_GEMINI_MODEL="gemini-2.5-flash";\n' "$GKEY" > www/config.js
 
       - name: Build APK
         working-directory: ${{ env.DIR }}
