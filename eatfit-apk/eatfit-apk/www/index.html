@@ -107,19 +107,39 @@ function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle(
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(t.dataset.v));
 function showResult(r){open_(`${r.img?`<img class="prev" src="${r.img}">`:''}<h2 style="text-transform:capitalize">${esc(r.name)}</h2><div class="big">${Math.round(r.total)} <small style="font-size:16px">kcal total</small></div><h2>Items found (${(r.ingredients||[]).length})</h2><div class="card">${(r.ingredients||[]).map(i=>`<div class="ing"><span>${esc(i.name)} <small>${Math.round(i.grams||0)}g</small></span><b>${Math.round(i.kcal)} kcal</b></div>`).join('')}</div>${r.healthier_meal&&(r.healthier_meal.items||[]).length?`<h2>Healthier swap 🌱</h2><div class="card" style="border-color:var(--g)"><b style="text-transform:capitalize">${esc(r.healthier_meal.name||'Balanced meal')}</b><div class="mu" style="margin:4px 0 8px">${esc(r.healthier_meal.why||'')}</div>${r.healthier_meal.items.map(i=>`<div class="ing"><span>${esc(i.name)} <small>${Math.round(i.grams||0)}g</small></span><b>${Math.round(i.kcal)} kcal</b></div>`).join('')}<div class="ing" style="border:0"><b>Meal total</b><b style="color:var(--g)">${Math.round(r.healthier_meal.items.reduce((a,i)=>a+(+i.kcal||0),0))} kcal</b></div></div>`:''}<h2>More tips 💡</h2>${(r.healthier||[]).map(t=>`<div class="tip">${esc(t)}</div>`).join('')}${r.advice?`<div class="tip" style="background:#ff8a1f22">${esc(r.advice)}</div>`:''}<br><button class="btn" onclick="close_()">Done</button>`)}
 $('#cam').onclick=async()=>{const C=window.Capacitor,Cam=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Camera;
-if(Cam){try{const ph=await Cam.getPhoto({quality:80,resultType:'dataUrl',source:'PROMPT',promptLabelHeader:'Scan food',promptLabelPhoto:'Choose from gallery',promptLabelPicture:'Take photo'});handleFile(await (await fetch(ph.dataUrl)).blob())}catch(e){}return}
+if(Cam){try{const ph=await Cam.getPhoto({quality:80,width:1280,correctOrientation:true,resultType:'dataUrl',source:'PROMPT',promptLabelHeader:'Scan food',promptLabelPhoto:'Choose from gallery',promptLabelPicture:'Take photo'});handleFile(ph.dataUrl)}catch(e){if(!/cancel/i.test(String((e&&e.message)||e)))open_('<h2>Camera problem 😕</h2><p class="mu">'+esc((e&&e.message)||'Could not open the camera or gallery. Check EatFit has Camera and Photos permission in phone Settings.')+'</p><button class="btn" onclick="close_()">Close</button>')}return}
 $('#file').click()};
 function shrink(f,m,q){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok({blob:b,url:c.toDataURL('image/jpeg',q)}),'image/jpeg',q)};i.onerror=no;i.src=u})}
+function toDataUrl(f){return new Promise((ok,no)=>{if(typeof f==='string')return ok(f);const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('Could not read the photo'));r.readAsDataURL(f)})}
+function loadImg(u){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('This photo could not be opened'));i.src=u})}
+function scale(i,m,q){const s=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.width*s));c.height=Math.max(1,Math.round(i.height*s));c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)}
+function buildPrompt(){const m=bmi(),ctx=P?`Person: ${P.w}kg, ${P.h}cm, BMI ${m.b} (${m.c}).`:'Person weight/height unknown.';
+return `You are a nutrition analyst. The photo may contain MANY different foods/dishes (a thali, a table, a plate with sides, drinks, desserts). Identify EVERY separate food item visible; break composite dishes into their main ingredients. For each item give estimated grams and kcal. "total" must equal the sum of all item kcal. ${ctx}
+Then design ONE healthier WHOLE MEAL (not a single food): 3 to 6 complementary items (e.g. protein + vegetables + whole grain + fruit/drink) whose total kcal is within about 10% of the scanned total, tuned to this person's weight/height/BMI. Give each meal item grams and kcal.
+Reply ONLY JSON: {"name":str,"ingredients":[{"name":str,"grams":num,"kcal":num}],"total":num,"healthier_meal":{"name":str,"items":[{"name":str,"grams":num,"kcal":num}],"total":num,"why":str},"healthier":[str],"advice":str}. "healthier" = 2 short extra tips. If no food is visible, name "No food found" with total 0.`}
+function parseJson(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<0)throw new Error('The AI did not return a readable answer. Try again.');return JSON.parse(t.slice(a,b+1))}
+async function analyse(b64){
+const K=(window.EATFIT_GEMINI_KEY||'').trim();
+if(K){const M=window.EATFIT_GEMINI_MODEL||'gemini-2.5-flash';
+const resp=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+M+':generateContent',{method:'POST',headers:{'x-goog-api-key':K,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:buildPrompt()}]}],generationConfig:{responseMimeType:'application/json'}})});
+const d=await resp.json().catch(()=>({}));
+if(!resp.ok)throw new Error('Gemini error '+resp.status+': '+((d.error&&d.error.message)||'check your API key'));
+const t=((d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
+return parseJson(t)}
+const api=(window.EATFIT_API||'').trim();
+if(!api||/YOUR-SERVER/.test(api))throw new Error('No Gemini API key found in this build. Add the GEMINI_API_KEY secret in GitHub and rebuild.');
+const m=bmi(),resp=await fetch(api.replace(/\/$/,'')+'/scan',{method:'POST',headers:{'Content-Type':'application/json','x-app-token':window.EATFIT_TOKEN||''},body:JSON.stringify({image:b64,profile:P?{w:P.w,h:P.h,bmi:m.b,cat:m.c}:null})});
+if(!resp.ok)throw new Error('Server error ('+resp.status+')');return resp.json()}
 async function handleFile(f){if(!f)return;
-const big=await shrink(f,900,.8),th=await shrink(f,120,.6);
-open_(`<div class="scan"><img class="prev" src="${big.url}"></div><h2>Analysing your food…</h2><p class="mu">Identifying ingredients and counting calories</p>`);
-try{const m=bmi();
-const resp=await fetch((window.EATFIT_API||'').replace(/\/$/,'')+'/scan',{method:'POST',headers:{'Content-Type':'application/json','x-app-token':window.EATFIT_TOKEN||''},body:JSON.stringify({image:big.url.split(',')[1],profile:P?{w:P.w,h:P.h,bmi:m.b,cat:m.c}:null})});
-if(!resp.ok)throw{message:'Server error ('+resp.status+'). Check your server URL in www/config.js.'};
-const r=await resp.json();
-r.total=(r.ingredients||[]).reduce((a,i)=>a+(+i.kcal||0),0)||+r.total||0;r.img=th.url;r.t=Date.now();
-if(r.name!=='No food found'){H=[r,...H].slice(0,10);sv('ef_h',H)}showResult(r)}
-catch(err){open_(`<h2>Couldn’t analyse 😕</h2><p class="mu">${esc(err&&err.message||'Something went wrong.')}</p><button class="btn" onclick="close_()">Close</button>`)}}
+open_('<h2>Loading photo…</h2><p class="mu">One moment</p>');
+let big=null;
+try{const raw=await toDataUrl(f),img=await loadImg(raw);
+big=scale(img,1000,.8);const th=scale(img,360,.7);
+open_(`<div class="scan"><img class="prev" src="${big}" alt="Your food"></div><h2>Analysing your food…</h2><p class="mu">Identifying every item and counting calories</p>`);
+const r=await analyse(big.split(',')[1]);
+r.total=(r.ingredients||[]).reduce((a,i)=>a+(+i.kcal||0),0)||+r.total||0;r.img=th;r.t=Date.now();
+if(r.name!=='No food found'){H=[r,...H].slice(0,10);try{sv('ef_h',H)}catch(e){}}showResult(r)}
+catch(err){open_(`${big?`<img class="prev" src="${big}" alt="Your food">`:''}<h2>Couldn’t analyse 😕</h2><p class="mu">${esc(err&&err.message||'Something went wrong.')}</p><button class="btn" onclick="close_()">Close</button>`)}}
 $('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';handleFile(f)};
 renderBmi();search();
 setTimeout(()=>{$('#splash').classList.add('out');setTimeout(()=>$('#splash').remove(),800);if(!P)setTimeout(profile,500)},2400);
