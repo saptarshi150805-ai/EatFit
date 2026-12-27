@@ -31,7 +31,7 @@ jobs:
       - name: Write app settings
         working-directory: ${{ env.DIR }}
         env:
-          GKEY: ${{ secrets.GEMINI_API_KEY }}
+          GKEY: ${{ secrets.GEMINI_API_EATFIT }}
         run: |
           printf 'window.EATFIT_GEMINI_KEY="%s";\nwindow.EATFIT_GEMINI_MODEL="gemini-2.5-flash";\n' "$GKEY" > www/config.js
 
